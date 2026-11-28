@@ -18,7 +18,7 @@ When a reviewer or the operator corrects a mistake, fix it and add or update a r
 
 | Rule | Enforced by |
 | --- | --- |
-| A flag belongs to the commands that declare it in `build_parser()`. Never check flag/command combinations by hand; a flag on the wrong command must be an argparse usage error (exit 2). | Architecture: argparse subparsers, `allow_abbrev=False`. `tests/test_cli.py::test_each_command_rejects_flags_it_does_not_declare`; formal `flags-scoped` + mutants. |
+| A flag belongs to the commands that declare it in `build_parser()`. Never check flag/command combinations by hand; a flag on the wrong command must be an argparse usage error (exit 2). | Architecture: argparse subparsers, `allow_abbrev=False`. `tests/test_cli.py::test_each_command_rejects_flags_it_does_not_declare` pins each command's flags literally in `EXPECTED_FLAGS`, so a gate flag added to `batch` fails it; formal `flags-scoped`, `gate-usage` + mutants. |
 | Text I/O names its encoding: `encoding="utf-8"` on `open`, `Path.open`, `read_text`, `write_text`, `TextIOWrapper`, `os.fdopen`; `subprocess.*` uses `encoding="utf-8"`, not `text=True`. | `scripts/lint.py` rule `implicit-encoding` (CI `lint` step) over tracked and untracked files; `tests/test_lint.py`. |
 | `jev.py` stdio is UTF-8 whatever the locale. Callers never set `PYTHONIOENCODING`. | Architecture: `jev.main` reconfigures stdio. `tests/test_cli.py::test_stdio_is_utf8_whatever_the_locale`; formal `stdio-utf8` + mutant. |
 | JSONL splits on `\n` only: iterate the file or stream. `str.splitlines()` also splits U+2028 inside JSON strings. | `scripts/lint.py` rule `jsonl-splitlines`: every call is an error naming the replacement. `tests/test_lint.py` replays the PR #14 line. |
