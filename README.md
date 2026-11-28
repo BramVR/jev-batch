@@ -107,7 +107,7 @@ Ctrl-C works the same way. It exits 130 with `batch stopped at line N; interrupt
 
 ### Dry run
 
-Price a run before sending it. `--dry-run` works with `classify` and `batch`. It validates questions, backend, and every record exactly as a real run does, then prints one JSON report to stdout. It sends no request and reads no TypeSafe key or Keychain entry:
+Price a run before sending it. `--dry-run` works with `classify`, `batch`, and `ask`. It validates questions, backend, and every record exactly as a real run does, then prints one JSON report to stdout. It sends no request and reads no TypeSafe key or Keychain entry:
 
 ```sh
 python3 jev.py batch --dry-run --questions questions.json \
@@ -176,7 +176,7 @@ Gate flags work as in [Gate on an answer](#gate-on-an-answer), and each type tak
 
 ## Cache responses
 
-Caching is off by default. Pass `--cache DIR` to `classify` or `batch` to reuse successful responses:
+Caching is off by default. Pass `--cache DIR` to `classify`, `batch`, or `ask` to reuse successful responses:
 
 ```sh
 python3 jev.py batch --questions questions.json --cache .private/jev-cache < records.jsonl > results.jsonl
