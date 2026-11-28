@@ -1791,6 +1791,8 @@ GATE_FITS_OK = [("noul", ["--fail-under", "0.5", "--abstain-band", "0.4,0.6"]), 
                 ("score", ["--min-confidence", "1"]), ("mixed", ["--question", "c", "--expect", "a"])]
 GATE_BAD_VALUES = ["-0.1", "1.0001", "nan", "inf", "-inf", "x", "", "1e999"]
 GATE_BAD_BANDS = ["0.6,0.4", "0.4", "0.4,", ",0.6", "0.1,0.2,0.3", "a,b", "0.4,1.1", "-0.1,0.5", "nan,0.5", "0.5,inf"]
+GATE_VALID_VALUES = [("--fail-under", "0.5"), ("--min-confidence", "0.5"), ("--abstain-band", "0.4,0.6"),
+                     ("--expect", "a")]
 
 
 def check_gate_validation(c):
@@ -1822,6 +1824,15 @@ def check_gate_validation(c):
                     '{"id":1,"state":"x"}\n', env, respond=lambda i, r: b"{}")
         if c.clean_exit("gate-clean-exit", case, run) and (run.code != 2 or run.stdout or run.requests):
             c.fail("gate-usage", case, f"exit {run.code} stdout {run.stdout[:80]!r} {len(run.requests)} requests")
+    # Valid values too: a bad value exits 2 from its type check even on a command that declares the flag.
+    for flag, value in GATE_VALID_VALUES:
+        c.cases += 1
+        case = f"gate-usage batch {flag} {value!r}"
+        run = drive(c.jev, ["batch", "--questions", c.questions_file(GATE_QUESTIONS["noul"]), f"{flag}={value}"],
+                    '{"id":1,"state":"x"}\n', env, respond=lambda i, r: b"{}")
+        if c.clean_exit("gate-clean-exit", case, run) and (
+                run.code != 2 or run.stdout or run.requests or f"unrecognized arguments: {flag}" not in run.stderr):
+            c.fail("gate-usage", case, f"exit {run.code} stderr {run.stderr[-120:]!r} {len(run.requests)} requests")
 
 
 def check_gate(c):
@@ -2176,6 +2187,9 @@ MUTANTS = [
     ("noul equal to --fail-under fails", "gate-exit",
      [("    if gate.fail_under is not None and noul < gate.fail_under:",
        "    if gate.fail_under is not None and noul <= gate.fail_under:")]),
+    ("gate flag declared on batch", "gate-usage",
+     [("    batch_.set_defaults(run=run_files)\n",
+       "    add_gate_flags(batch_, (\"noul\",))\n    batch_.set_defaults(run=run_files)\n")]),
     ("min-confidence ignored", "gate-exit",
      [("    if gate.min_confidence is not None and", "    if False and")]),
     ("response withheld on a gate exit", "gate-exit",
