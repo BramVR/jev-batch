@@ -33,7 +33,7 @@ python3 .claude/skills/verify-jev/verify.py run --live live-opencode  # 6 real O
 - Journeys are data in `journeys()` and `LIVE` in `verify.py`. A step's optional `before(work)` hook prepares or checks files in `work/` before it runs; returning `False` fails the step. The feature map below says what each proves. Add a step there when you add a user-facing behavior.
 - Ad-hoc driving, for a case no journey covers: `run --keep-build cli-surface`, then from `.private/verify/<run-id>/work/` run `python3 ../build/jev.py ...` yourself and save the command, stdout, stderr, and exit code under that run's `evidence/`. The stub is gone by then, so offline request checks belong in a new journey step instead.
 
-Live rules. Only `--live` touches the network. `--dry-run` steps target real hostnames for pricing but never connect, and only `opencode.ai/zen/v1/systemone` with the synthetic records in `LIVE`. Never feed session data, `.private/demo/` files, or any real user text to a live step. Never point a live step at TypeSafe; that needs a real key.
+Live rules. Only `--live` touches the network, and only `opencode.ai/zen/v1/systemone` with the synthetic records in `LIVE`. `--dry-run` pricing steps name real hostnames, so they stay offline only because the code under test never connects in a dry run; a regression there could reach the network. Every other offline step uses the loopback stub. Never feed session data, `.private/demo/` files, or any real user text to a live step. Never point a live step at TypeSafe; that needs a real key.
 
 ## Evidence
 

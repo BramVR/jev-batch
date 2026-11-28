@@ -6,14 +6,16 @@ A user picks the backend with `--base-url`/`JEV_BASE_URL` and `--model`/`JEV_MOD
 
 - `backend-env` env vars choose endpoint path and model.
 - `backend-flag` flags override env.
+- `backend-ask` `ask <type>` takes `--base-url` and `--model` like `classify` and `batch`.
 - `box-free-reject` a Box question on host `opencode.ai`, or on any model containing `1.13` or ending in `-free`, exits 1 before any request.
-- `box-image-model` with `--model jev-1.14.0`, assets pass through and `TypeSafe-Danger-Zone-Images: true` is sent.
-- `url-credentials-reject` a base URL with userinfo, a query, a fragment, or a scheme other than HTTP(S) exits 1.
+- `box-image-model` with `--model jev-1.14.0`, assets pass through and `TypeSafe-Danger-Zone-Images: true` is sent. The header goes with any Box question or assets, whatever the host; formal `images-header-iff-images` covers the rule.
+- `url-credentials-reject` a base URL with userinfo, a query, a fragment, no host, or a scheme other than HTTP(S) exits 1. The journey drives userinfo; formal `BASE_URLS` covers query, fragment, and scheme. A hostless URL is checked by neither.
 - `url-unsendable-reject` a base URL with a space, control character, or non-ASCII text exits 1 with a plain `jev:` line, no traceback, before any credential read.
 
 ## How to get to it (user POV)
 
-- `JEV_BASE_URL=... JEV_MODEL=... python3 jev.py classify --questions q.json`
+- `JEV_BASE_URL=... JEV_MODEL=... python3 jev.py classify|batch --questions q.json`
+- `python3 jev.py ask noul "Question?" --base-url ... --model ...`
 - `python3 jev.py classify --questions box.json --model jev-1.14.0 --base-url ...`
 
 ## Driving it with verify.py

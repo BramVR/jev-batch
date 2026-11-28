@@ -23,14 +23,14 @@ The maintained source for verifying what a jev-batch user can observe. Read this
 
 ## Features
 
-- [CLI surface](./cli-surface.md) covers help, usage errors, the Python version floor, and local validation of questions, retry, and concurrency flags.
+- [CLI surface](./cli-surface.md) covers help and its exit-code table, `--version`, usage errors, the Python version floor, and local validation of questions, retry, and concurrency flags.
 - [Question files](./question-files.md) covers version-1 and legacy question files, identical requests, and pre-HTTP rejection of bad files.
-- [Classify one record](./classify.md) covers stdin and `--input`, verbatim output, retried and permanent request failures, and gate exit codes.
+- [Classify one record](./classify.md) covers stdin and `--input`, verbatim output, retried and permanent request failures, gate exit codes 10 and 11 for every gate flag, and gate validation.
 - [Ask one question](./ask.md) covers `ask noul|choice|score` sending what `classify` sends, `--value`, state sources, flag scope, dry run, and gates.
-- [Batch JSONL](./batch.md) covers ordering, duplicates, retries, the concurrency bound, and stop-at-first-failure with preserved prefix.
+- [Batch JSONL](./batch.md) covers ordering, duplicates, retries, the concurrency bound, stop-at-first-failure with preserved prefix, and refusal of gate flags.
 - [Eval against hand labels](./eval.md) covers exact metrics, denominators, offline guarantee, and input errors.
 - [Summarize results](./summarize.md) covers offline label counts, example IDs, confidence bins, and their diagnostics.
-- [Response cache](./cache.md) covers `--cache` reruns with zero requests, misses on changed requests, resume after interrupt, and failed or corrupt entries.
+- [Response cache](./cache.md) covers `--cache` reruns with zero requests, entries `ask` shares with `classify`, gates on a hit, misses on changed requests, resume after interrupt, and failed or corrupt entries.
 - [Backend selection](./backend-select.md) covers env and flag precedence, Box gating, and credential isolation.
 - [Demo redaction](./demo-redaction.md) covers `scripts/demo_sessions.py` redaction before save and before send, the old-sample second pass, opt-out, and the sample limit.
 - [Chunked Choice text](./chunk.md) covers `--chunk-tokens` splitting, mean aggregation, tie-break, Unicode, failed and retried chunks, per-chunk caching, concurrency, dry-run pricing, and guards.

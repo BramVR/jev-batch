@@ -11,11 +11,12 @@
 - `batch-retry-exhausted` line 2 failing every attempt exits 1 naming line 2 with `gave up after N attempts`, keeps line 1, and sends nothing for line 3.
 - `batch-concurrency` `--concurrency 3` never has more than 3 requests at the stub at once, and output order equals input order although later lines finish first.
 - `batch-invalid-line` an invalid line N is never sent.
-- `batch-blank-line` a blank line is an error.
+- `batch-blank-line` a blank line stops with `batch stopped at line N; invalid JSON record` and keeps the earlier lines.
+- `batch-no-gate` batch takes no gate flags and no `--question`: `--fail-under`, `--abstain-band`, `--expect`, `--min-confidence`, and `--question` each exit 2 with `unrecognized arguments` and send nothing. Batch exits 0, 1, 2, or 130, never 10 or 11.
 
 ## How to get to it (user POV)
 
-- `python3 jev.py batch --questions q.json < records.jsonl > results.jsonl`
+- `python3 jev.py batch --questions q.json < records.jsonl > results.jsonl`, or `jev-batch batch ...` after `pip install .`
 
 ## Driving it with verify.py
 
