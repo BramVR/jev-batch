@@ -38,6 +38,21 @@ def leaf_commands(parser, path=()):
             for leaf, sub in leaf_commands(child, (*path, name)).items()}
 
 
+SENDING = {"-h", "--help", "--base-url", "--model", "--timeout", "--cache", "--dry-run", "--retries"}
+ASKING = SENDING | {"--state", "--state-file", "--value"}
+# Literal on purpose: deriving these from build_parser() would bless a flag added to the wrong command.
+EXPECTED_FLAGS = {
+    ("classify",): SENDING | {"--questions", "--chunk-tokens", "--input", "--question",
+                              "--fail-under", "--abstain-band", "--expect", "--min-confidence"},
+    ("batch",): SENDING | {"--questions", "--chunk-tokens", "--concurrency"},
+    ("ask", "noul"): ASKING | {"--fail-under", "--abstain-band"},
+    ("ask", "choice"): ASKING | {"-o", "--expect", "--min-confidence"},
+    ("ask", "score"): ASKING | {"-l", "--min-confidence"},
+    ("eval",): {"-h", "--help", "--questions", "--labels", "--question"},
+    ("summarize",): {"-h", "--help", "--questions", "--input", "--question"},
+}
+
+
 class CliTests(unittest.TestCase):
     def run_argv(self, argv, data="", response=RESPONSE, env=None):
         sent = []
@@ -524,15 +539,13 @@ class CliTests(unittest.TestCase):
         commands = leaf_commands(jev.build_parser())
         declared = {name: {flag for action in sub._actions for flag in action.option_strings}
                     for name, sub in commands.items()}
+        self.assertEqual(declared, EXPECTED_FLAGS)
         # Each required positional gets "x", each required flag "k=x", which also parses as -o KEY=DESCRIPTION.
         required = {name: [arg for action in sub._actions if action.required
                            for arg in ((action.option_strings[0], "k=x") if action.option_strings else ("x",))]
                     for name, sub in commands.items()}
-        every = set().union(*declared.values())
-        self.assertIn("--concurrency", every - declared[("classify",)])
-        self.assertLessEqual({("ask", "noul"), ("ask", "choice"), ("ask", "score")}, set(commands))
-        self.assertLessEqual({"-o", "-l", "--expect", "--min-confidence"}, every - declared[("ask", "noul")])
-        for name, flags in declared.items():
+        every = set().union(*EXPECTED_FLAGS.values())
+        for name, flags in EXPECTED_FLAGS.items():
             for flag in sorted(every - flags):
                 with patch("sys.stdin", io.StringIO("")), patch("urllib.request.urlopen", side_effect=AssertionError), \
                      patch("jev.api_key", side_effect=AssertionError), contextlib.redirect_stderr(io.StringIO()) as err, \

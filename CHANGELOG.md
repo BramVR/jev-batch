@@ -2,6 +2,10 @@
 
 ## 0.1.0
 
+- Pin each command's flags literally in `tests/test_cli.py`, so a flag added to the wrong command, such as a gate flag on `batch`, fails the test; formal `gate-usage` now sends valid gate values to `batch` and has a mutant for that break; README now lists `ask` among the commands that take `--dry-run` and `--cache`.
+
+- Bring the verify-jev feature map and journeys in line with #39 to #43: steps for every gate flag and exit code on `classify` and `ask`, gate flags refused by `batch`, `ask --cache` sharing entries with `classify`, gates on cache hits and chunk aggregates, the exit-code help table, and the demo send under an ASCII locale; corrected can-fail claims and timings that no longer held.
+
 - Add `ask noul|choice|score QUESTION` to ask one question about plain text from `--state`, `--state-file`, or stdin with no JSON files: choice options come from repeatable `-o KEY=DESCRIPTION`, score levels from repeatable `-l DESCRIPTION`; it sends exactly the request `classify` would and prints the same line, `--value` prints only the answer field, and the gate flags that fit each type set exit codes 10 and 11.
 
 - Add `classify` gate flags `--fail-under`, `--expect`, `--min-confidence`, and `--abstain-band LO,HI` (with `--question NAME`): the full response still prints, then the exit is 10 when the gate is false and 11 when Noul falls inside the inclusive abstain band, which wins over the other flags; `--help` and a new README table list every exit code.

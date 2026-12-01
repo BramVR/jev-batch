@@ -17,7 +17,7 @@
 
 ## How to get to it (user POV)
 
-- `python3 jev.py summarize [--question NAME] [--questions q.json] [--input results.jsonl] < results.jsonl`
+- `python3 jev.py summarize [--question NAME] [--questions q.json] [--input results.jsonl] < results.jsonl`, or `jev-batch summarize ...` after `pip install .`
 - `python3 scripts/demo_sessions.py --send` calls it for the demo's `classification_counts`, `example_ids_by_category`, and `confidence`.
 
 ## Driving it with verify.py
@@ -32,7 +32,7 @@ Preconditions:
 
 ## Gotchas
 
-- `--cache` and `--dry-run` are `classify`/`batch` flags. `summarize` rejects them with exit 2, as `eval` does, and creates no cache directory; summarize cached results by passing the JSONL that `batch --cache` printed.
+- `--cache` and `--dry-run` belong to `classify`, `batch`, and `ask`. `summarize` rejects them with exit 2, as `eval` does, and creates no cache directory; summarize cached results by passing the JSONL that `batch --cache` printed.
 
 - All lines are parsed before any answer is checked, so an invalid JSON line is reported ahead of an earlier non-Choice answer.
 - The step-level success rule allows stderr only when the step names expected stderr; diagnostics are expected on exit 0 here.

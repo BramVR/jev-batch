@@ -4,14 +4,15 @@
 
 ## Sub-features
 
-- `ask-like-classify` `printf 'Charged twice' | python3 jev.py ask noul "Is this about billing?" --value` posts exactly the body, byte count, and headers that `classify --questions ask-noul.json` posts for `{"id":null,"state":"Charged twice"}`, and no `Authorization` off TypeSafe.
+- `ask-like-classify` `printf 'Charged twice' | python3 jev.py ask noul "Is this about billing?" --value` posts the body, byte count, User-Agent, and Content-Type that `classify --questions ask-noul.json` posts for `{"id":null,"state":"Charged twice"}`, and no `Authorization` off TypeSafe. The body is compared as parsed JSON plus its byte count; formal `ask-request-like-classify` compares bytes and every header.
 - `ask-value` `--value` prints the stub's noul (`0.8125`), the choice key bare (`billing`), and exits 0.
-- `ask-choice` repeated `-o KEY=DESCRIPTION` become `criteria` in the given order. Without `-o`, exit 2.
-- `ask-score` repeated `-l DESCRIPTION` become the `criteria` list in order. Without `--value`, the output is classify's JSON line with `"id": null`.
-- `ask-state` `--state TEXT`, `--state-file PATH`, or raw stdin, sent unchanged: the `--state-file` step keeps CRLF. Both flags together exit 2. Empty stdin exits 1 with `jev: state is empty` and sends nothing.
-- `ask-flag-scope` `-o` on `ask noul` exits 2. Each type takes only its gate flags: `--expect` on `ask noul` exits 2.
+- `ask-choice` repeated `-o KEY=DESCRIPTION` become `criteria` in the given order, proven with keys given out of alphabetical order. Without `-o`, or with a KEY given twice, exit 2.
+- `ask-score` repeated `-l DESCRIPTION` become the `criteria` list in order. Without `-l`, exit 2. Without `--value`, the output is classify's JSON line with `"id": null`.
+- `ask-state` `--state TEXT`, `--state-file PATH`, or raw stdin, sent unchanged: the `--state-file` step keeps CRLF. Both flags together exit 2. Empty stdin exits 1 with `jev: state is empty; ...` and sends nothing, with or without `--dry-run`.
+- `ask-flag-scope` `-o` on `ask noul` exits 2, and so does `--questions` on any type: ask takes no question file. Each type takes only its gate flags, from `GATE_FITS`: noul `--fail-under` and `--abstain-band`, choice `--expect` and `--min-confidence`, score `--min-confidence`. `--expect` on `ask noul` exits 2.
 - `ask-dry-run` `--dry-run --value` prints the dry-run report, whose `request_bytes` equals the body the send step posts, and sends nothing.
-- `ask-gate` noul 0.2 under `--fail-under 0.5` prints the `--value` and exits 10.
+- `ask-gate` noul 0.2 under `--fail-under 0.5` prints the `--value` and exits 10. Noul 0.5 inside `--abstain-band 0.4,0.6` prints `0.5` and exits 11. A choice of `b` under `--expect a`, or a score with confidence 0.7 under `--min-confidence 0.8`, prints the full line and exits 10. `--expect` with a key outside the `-o` keys exits 1 with no request.
+- `ask-cache` `--cache` entries are shared with `classify`; a gate still runs on a hit. The steps live in [Response cache](./cache.md).
 
 ## How to get to it (user POV)
 
