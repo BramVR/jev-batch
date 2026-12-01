@@ -242,6 +242,28 @@ class DemoRedactionTests(unittest.TestCase):
         self.assertEqual(json.loads(out)['redaction']['counts'], {})
         assert_clean(self, self.sample.read_text(encoding="utf-8"))
 
+    def test_cap_drops_a_placeholder_it_would_split(self):
+        # A cut leaving 'password=[REDACTE' was matched again by the --send pass and counted as assignment: 1.
+        (self.home / '.codex/sessions/1.jsonl').unlink()
+        placeholder = '[REDACTED:secret]'
+        for kept in range(1, len(placeholder)):
+            head = 'x' * (4000 - len(' password=') - kept) + ' password='
+            (self.home / '.codex/sessions/0.jsonl').write_text(
+                session_line('session_meta', {'id': 'synthetic-0', 'cwd': '/elsewhere'})
+                + session_line('response_item', {'type': 'message', 'role': 'user', 'content': [
+                    {'type': 'input_text', 'text': head + FIXTURE_SECRETS['assignment'] + ' tail'}]}), encoding="utf-8")
+            with self.subTest(kept=placeholder[:kept]):
+                code, out = self.demo([])
+                self.assertEqual(json.loads(out)['redaction']['counts'], {})
+                saved = json.loads(self.sample.read_text(encoding="utf-8"))['state']['messages'][0]['text']
+                if placeholder[:kept] == '[REDACTE':
+                    with Capture() as server:
+                        code, out = self.demo(['--send'], server.url)
+                    self.assertEqual(code, 0)
+                    self.assertEqual(json.loads(out)['redaction']['counts'], {})
+                    assert_clean(self, ''.join(server.bodies))
+                self.assertEqual(saved, head)
+
     def test_send_is_utf8_whatever_the_inherited_stdio_encoding(self):
         self.sample.parent.mkdir(parents=True)
         self.sample.write_text(json.dumps({'id': 'é-1', 'state': 'naïve café ✓'}, ensure_ascii=False) + '\n',
