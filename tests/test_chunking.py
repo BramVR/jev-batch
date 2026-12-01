@@ -178,8 +178,6 @@ class ChunkingTests(unittest.TestCase):
             ({"id": 1, "state": ["x"]}, BUDGET, QUESTIONS, "string state"),
             ({"id": 1, "state": "x", "assets": {}}, BUDGET, QUESTIONS, "without assets"),
             ({"id": 1, "state": "x"}, BUDGET, score, "only choice questions"),
-            ({"id": 1, "state": "x"}, 0, QUESTIONS, "between 1 and 32000"),
-            ({"id": 1, "state": "x"}, 32001, QUESTIONS, "between 1 and 32000"),
             ({"id": 1, "state": "x"}, BUDGET - CAPACITY + 3, QUESTIONS, "no room for state"),
         )
         for record, budget, questions, message in cases:

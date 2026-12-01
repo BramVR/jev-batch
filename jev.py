@@ -459,8 +459,6 @@ def split_text(text, capacity):
 
 
 def check_chunk_questions(questions, budget):
-    if not 0 < budget <= QUESTION_TOKEN_LIMIT:
-        raise JevError(f"--chunk-tokens must be between 1 and {QUESTION_TOKEN_LIMIT}")
     if any(q["type"] != "choice" or not isinstance(q.get("criteria"), dict) or not q["criteria"]
            for q in questions.values()):
         raise JevError("--chunk-tokens supports only choice questions with criteria objects")
@@ -730,6 +728,29 @@ def unit_interval(text):
     return value
 
 
+def seconds(text):
+    try:
+        value = float(text)
+    except ValueError:
+        value = math.nan
+    if not (math.isfinite(value) and value > 0):
+        raise argparse.ArgumentTypeError(f"{text!r} is not a positive, finite number of seconds")
+    return value
+
+
+def integer(low, high):
+    """An argparse type for an integer in [low, high]."""
+    def parse(text):
+        try:
+            value = int(text)
+        except ValueError:
+            value = None
+        if value is None or not low <= value <= high:
+            raise argparse.ArgumentTypeError(f"{text!r} is not an integer from {low} to {high}")
+        return value
+    return parse
+
+
 def band(text):
     parts = text.split(",")
     if len(parts) != 2:
@@ -827,18 +848,18 @@ def build_parser():
                       f"{{schema_version: {'|'.join(map(str, SCHEMA_VERSIONS))}, questions}}")
     files = argparse.ArgumentParser(add_help=False)
     files.add_argument("--questions", type=Path, required=True, help=questions_help)
-    files.add_argument("--chunk-tokens", type=int, metavar="N",
+    files.add_argument("--chunk-tokens", type=integer(1, QUESTION_TOKEN_LIMIT), metavar="N",
                        help=f"split string state so each request stays within N estimated tokens "
                             f"(max {QUESTION_TOKEN_LIMIT}); choice questions only")
     sending = argparse.ArgumentParser(add_help=False)
     sending.add_argument("--base-url", default=os.environ.get("JEV_BASE_URL", DEFAULT_BASE_URL))
     sending.add_argument("--model", default=os.environ.get("JEV_MODEL", DEFAULT_MODEL))
-    sending.add_argument("--timeout", type=float, default=60, help="per-request seconds (default 60)")
+    sending.add_argument("--timeout", type=seconds, default=60, help="per-request seconds, finite and above 0 (default 60)")
     sending.add_argument("--cache", type=Path, metavar="DIR", help="reuse and store successful responses in DIR; off by default")
     sending.add_argument("--dry-run", action="store_true",
                          help="validate, then print estimated input tokens and cost as one JSON object; "
                               "sends nothing and reads no credentials")
-    sending.add_argument("--retries", type=int, default=DEFAULT_RETRIES,
+    sending.add_argument("--retries", type=integer(0, MAX_RETRIES), default=DEFAULT_RETRIES,
                          help=f"retries per request after {RETRY_RULE} (default {DEFAULT_RETRIES}, max {MAX_RETRIES})")
     exit_codes = dict(epilog=exit_code_help(), formatter_class=argparse.RawDescriptionHelpFormatter)
 
@@ -852,7 +873,7 @@ def build_parser():
     classify_.add_argument("--input", type=Path, help="one {id,state} JSON record; default stdin")
     classify_.set_defaults(run=run_files)
     batch_ = commands.add_parser("batch", allow_abbrev=False, parents=[files, sending], help="classify {id,state} JSONL from stdin, in order")
-    batch_.add_argument("--concurrency", type=int, default=1, help=f"requests in flight (default 1, max {MAX_CONCURRENCY})")
+    batch_.add_argument("--concurrency", type=integer(1, MAX_CONCURRENCY), default=1, help=f"requests in flight (default 1, max {MAX_CONCURRENCY})")
     batch_.set_defaults(run=run_files)
     ask_ = commands.add_parser("ask", allow_abbrev=False, help="ask one question about plain text; no JSON files")
     kinds = ask_.add_subparsers(dest="ask", required=True, metavar="{" + ",".join(ASK_TYPES) + "}")
@@ -920,12 +941,6 @@ def run_ask(args):
 def run_send(args, read_questions, read_record, show=emit):
     """The send path classify, batch, and ask share. batch never calls read_record; it reads JSONL from stdin."""
     chunk_tokens = getattr(args, "chunk_tokens", None)
-    if not math.isfinite(args.timeout) or args.timeout <= 0:
-        raise JevError("timeout must be positive and finite")
-    if not 0 <= args.retries <= MAX_RETRIES:
-        raise JevError(f"retries must be between 0 and {MAX_RETRIES}")
-    if args.command == "batch" and not 1 <= args.concurrency <= MAX_CONCURRENCY:
-        raise JevError(f"concurrency must be between 1 and {MAX_CONCURRENCY}")
     questions = read_questions()
     gate = build_gate(args, questions)
     if chunk_tokens is not None:
