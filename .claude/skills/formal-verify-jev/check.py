@@ -33,8 +33,8 @@ DEMO = ROOT / "scripts" / "demo_sessions.py"
 COVERED = ["jev.py", "scripts/demo_sessions.py"]
 # Git blob ids of each covered file as last checked. Content, not a commit, so rebases and squash merges keep it valid.
 SYNC_BLOBS = {
-    "jev.py": "38f9211f770714fba0624f894cd1dbf4a4189c84",
-    "scripts/demo_sessions.py": "85993fe7c2e4d7f521fd2e2e5f3d7382f5a1fb1b",
+    "jev.py": "fcfe96c34b4bc68cf7a59ed891f14f9b1931d4cb",
+    "scripts/demo_sessions.py": "aa1428727554fa5196baa4f780b6dbc884d481aa",
 }
 KEY = "sentinel-key-not-real"
 SECRET_BODY = "SECRET-BODY-must-not-leak"
@@ -931,6 +931,7 @@ def check_redaction(c):
 # Oracle's own label map, written out rather than read from the code under test.
 LABEL_RULES = {"private_key": "private_key", "bearer": "bearer", "token": "token", "secret": "assignment",
                "email": "email", "home": "home_path"}
+PLACEHOLDERS = [f"[REDACTED:{label}]" for label in LABEL_RULES]
 
 
 def check_redact_before_cap(c):
@@ -958,6 +959,11 @@ def check_redact_before_cap(c):
                            for label in re.findall(r"\[REDACTED:(\w+)\]", m["text"]) if label in LABEL_RULES)
             if counts != kept or (cut < 0 and counts != {rule: 1}) or (cut == 0 and counts):
                 c.fail("redact-counts-kept", case, f"counts {dict(counts)}, saved placeholders {dict(kept)}")
+            _, resent = c.demo.redact_records(records)
+            tails = [re.sub(r"\[REDACTED:\w+\]", "", m["text"]) for m in records[0]["state"]["messages"]]
+            split = [t[-12:] for t in tails for p in PLACEHOLDERS for k in range(1, len(p)) if t.endswith(p[:k])]
+            if resent["counts"] or split:
+                c.fail("redact-cap-whole-placeholders", case, f"send-pass counts {resent['counts']}, cut tail {split[:1]}")
 
 
 def stdio_probe(jev):
@@ -2215,6 +2221,12 @@ MUTANTS = [
      [("print(value if isinstance(value, str) else json.dumps(value), flush=True)", "print(json.dumps(value), flush=True)")]),
     ("every gate flag on every ask type", "ask-gate-flags-fit",
      [("        if set(GATE_FITS[name]) & set(types):", "        if True:")]),
+    ("--retries takes any integer", "flag-range-usage",
+     [("type=integer(0, MAX_RETRIES)", "type=int")]),
+    ("--concurrency bound one wider", "flag-range-usage",
+     [("type=integer(1, MAX_CONCURRENCY)", "type=integer(1, MAX_CONCURRENCY + 1)")]),
+    ("--timeout takes zero", "flag-range-usage",
+     [("math.isfinite(value) and value > 0", "math.isfinite(value) and value >= 0")]),
     ("--value prints the gated answer only when the gate passes", "ask-gate-exit",
      [("    show(result)\n    return gate_exit(", "    code = gate_exit(gate, result[\"answers\"]) if gate else 0\n"
        "    if code == 0:\n        show(result)\n    return code or gate_exit(")]),
@@ -2234,10 +2246,12 @@ DEMO_MUTANTS = [
        'outgoing, summary["redaction"] = records, {"policy": REDACTION_POLICY, "counts": {}}')]),
     ("redaction after the 4000-character cap", "redact-before-cap",
      [("                        text = redact(text, Counter())\n", "                        pass\n"),
-      ("                    text = text[:4000]\n", "                    text = redact(text[:4000], Counter())\n")]),
+      ("                    text = cap(text)\n", "                    text = redact(cap(text), Counter())\n")]),
     ("counts include matches past the cap", "redact-counts-kept",
      [("text = redact(text, Counter())", "text = redact(text, early := Counter())"),
       ("hits = Counter(RULE_BY_LABEL[label] for label in PLACEHOLDER.findall(text)) if counts", "hits = early if counts")]),
+    ("cap splits a placeholder", "redact-cap-whole-placeholders",
+     [("    return text[:split]", "    return text[:4000]")]),
     ("send pipe left to the locale encoding", "demo-send-utf8",
      [('stderr=subprocess.PIPE, encoding="utf-8")', "stderr=subprocess.PIPE, text=True)")]),
     ("arrays not recursed", "redact-no-fixture-survives",
@@ -2307,11 +2321,45 @@ def check_flag_scope(c):
                 c.fail("flags-scoped", f"abbreviation {name} {prefix}", f"exit {run.code} stderr {run.stderr[-120:]!r}")
 
 
+# README ranges, written out rather than read from jev: (out of range, in range) per flag.
+FLAG_RANGES = {
+    "--timeout": (["0", "-0", "-1", "nan", "inf", "-inf", "1e999"], ["1e-9", "60"]),
+    "--retries": (["-1", "11"], ["0", "10"]),
+    "--concurrency": (["0", "33"], ["1", "32"]),
+    "--chunk-tokens": (["0", "-5", "32001"], ["32000"]),
+}
+
+
+def check_flag_ranges(c):
+    """Out-of-range values exit 2 before anything is read or sent, on every command that declares the flag;
+    in-range values are never a usage error."""
+    questions = c.questions_file(CHOICE_AB)
+    for name, sub in leaf_commands(c.jev.build_parser()).items():
+        flags = {flag for action in sub._actions for flag in action.option_strings}
+        required = [arg for action in sub._actions if action.required for arg in (
+            (action.option_strings[0], questions if action.option_strings[0] == "--questions" else "k=x")
+            if action.option_strings else ("x",))]
+        for flag in sorted(FLAG_RANGES.keys() & flags):
+            outside, inside = FLAG_RANGES[flag]
+            for value, dry in itertools.product(outside + inside, ([], ["--dry-run"])):
+                c.cases += 1
+                case = f"flag-range {' '.join(name)} {flag}={value} {dry}"
+                run = drive(c.jev, [*name, *required, f"{flag}={value}", *dry], '{"id":1,"state":"x"}\n',
+                            {"TYPESAFE_API_KEY": KEY}, respond=lambda i, r: json.dumps(choice_body(0.5, 0.5)).encode())
+                if not c.clean_exit("flag-range-clean-exit", case, run):
+                    continue
+                usage = run.code == 2 and not run.stdout and not run.requests and not run.key_reads \
+                    and f"argument {flag}: " in run.stderr
+                if usage != (value in outside):
+                    c.fail("flag-range-usage", case, f"exit {run.code} stderr {run.stderr[-120:]!r} "
+                                                     f"{len(run.requests)} requests")
+
+
 def run_all(jev, demo, depth, only=None):
     with tempfile.TemporaryDirectory() as tmp:
         c = Checker(jev, tmp, demo)
         for name, fn in (("batch", lambda: check_batch(c, depth)), ("schedules", lambda: check_schedules(c)),
-                         ("retry", lambda: check_retry_policy(c)), ("requests", lambda: (check_requests(c), check_flag_scope(c), check_stdio(c))),
+                         ("retry", lambda: check_retry_policy(c)), ("requests", lambda: (check_requests(c), check_flag_scope(c), check_flag_ranges(c), check_stdio(c))),
                          ("numbers", lambda: check_numbers(c)), ("questions", lambda: check_question_files(c)),
                          ("redaction", lambda: (check_redaction(c), check_redact_before_cap(c), check_demo_send(c))),
                          ("cache", lambda: check_cache(c, min(depth, 2))),

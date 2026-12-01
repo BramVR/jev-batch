@@ -8,6 +8,7 @@ from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -95,6 +96,8 @@ DEMO_SECRETS = ["synthBearerTokenValue0123456789", "sk-synthetic0000aaaa1111bbbb
                 "fixture.person@example.test", "fixtureunixuser", "FixtureWinUser"]
 DEMO_TEXT = (f"curl -H 'Authorization: Bearer {DEMO_SECRETS[0]}' key {DEMO_SECRETS[1]} password={DEMO_SECRETS[2]} "
              f"mail {DEMO_SECRETS[3]} at /Users/{DEMO_SECRETS[4]}/notes and C:\\Users\\{DEMO_SECRETS[5]}\\Desktop")
+# The 4,000-character cap falls inside this message's `password=[REDACTED:secret]`, 8 characters in: `[REDACTE`.
+DEMO_CUT_HEAD = "x" * (4000 - len(" password=") - len("[REDACTE")) + " password="
 DEMO_PLACEHOLDERS = ["[REDACTED:bearer]", "[REDACTED:token]", "[REDACTED:secret]", "[REDACTED:email]", "[REDACTED:home]"]
 
 
@@ -207,6 +210,16 @@ def demo_cache_clean(build_dir):
     return bool(entries) and all(clean(e) for e in entries)
 
 
+def write_cut_session(work):
+    path = work / ".codex/sessions/cut.jsonl"
+    path.write_text("".join(json.dumps(line) + "\n" for line in (
+        {"type": "session_meta", "payload": {"id": "cut-session", "cwd": "/elsewhere"}},
+        {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [
+            {"type": "input_text", "text": DEMO_CUT_HEAD + DEMO_SECRETS[2] + " tail"}]}})), encoding="utf-8")
+    # Newest session, so --limit 1 samples it.
+    os.utime(path, (time.time() + 60,) * 2)
+
+
 def write_old_sample(build_dir):
     path = build_dir / ".private/demo/sample.jsonl"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -286,18 +299,18 @@ def journeys(stub_url, version):
                  stdout=lambda o: "after HTTP 429 or 5xx, a connection error or timeout, or an 'Endpoint is unavailable' "
                  "error body on a status other than 401/403/422" in " ".join(o.split())),
             Step("missing questions is a usage error", ["classify"], code=2, stderr="--questions"),
-            Step("nonfinite timeout rejected", ["classify", "--questions", "noul.json", "--timeout", "inf"],
-                 code=1, stderr="jev: timeout must be positive and finite"),
+            Step("nonfinite timeout is a usage error", ["classify", "--questions", "noul.json", "--timeout", "inf"],
+                 code=2, stderr="argument --timeout: 'inf' is not a positive, finite number of seconds"),
             Step("batch refuses --input", ["batch", "--questions", "noul.json", "--input", "record.json"],
                  code=2, stderr="unrecognized arguments: --input"),
             Step("eval refuses --input", ["eval", "--questions", "choice.json", "--labels", "x", "--input", "record.json"],
                  code=2, stderr="unrecognized arguments: --input"),
-            Step("concurrency 0 rejected before sending", ["batch", "--questions", "noul.json", "--concurrency", "0",
-                                                           *stub_args], '{"id":1,"state":"x"}', stub=[ok()], code=1,
-                 stderr="jev: concurrency must be between 1 and 32", requests=lambda r: r == []),
-            Step("retries 11 rejected before sending", ["classify", "--questions", "noul.json", "--retries", "11",
-                                                        *stub_args], '{"id":1,"state":"x"}', stub=[ok()], code=1,
-                 stderr="jev: retries must be between 0 and 10", requests=lambda r: r == []),
+            Step("concurrency 0 is a usage error before sending", ["batch", "--questions", "noul.json", "--concurrency",
+                                                                   "0", *stub_args], '{"id":1,"state":"x"}', stub=[ok()],
+                 code=2, stderr="argument --concurrency: '0' is not an integer from 1 to 32", requests=lambda r: r == []),
+            Step("retries 11 is a usage error before sending", ["classify", "--questions", "noul.json", "--retries", "11",
+                                                                *stub_args], '{"id":1,"state":"x"}', stub=[ok()], code=2,
+                 stderr="argument --retries: '11' is not an integer from 0 to 10", requests=lambda r: r == []),
             Step("summarize refuses --concurrency", ["summarize", "--concurrency", "2"], code=2,
                  stderr="unrecognized arguments: --concurrency"),
             Step("classify refuses --concurrency", ["classify", "--questions", "noul.json", "--concurrency", "2", *stub_args],
@@ -824,9 +837,10 @@ def journeys(stub_url, version):
                  ["classify", "--questions", "choice.json", "--chunk-tokens", CHUNK_BUDGET, *stub_args],
                  '{"id":1,"state":{"text":"x"}}', stub=[ok()], code=1, stderr="only string state",
                  requests=lambda r: r == []),
-            Step("budget above 32000 rejected",
+            Step("budget above 32000 is a usage error",
                  ["classify", "--questions", "choice.json", "--chunk-tokens", "32001", *stub_args],
-                 '{"id":1,"state":"x"}', stub=[ok()], code=1, stderr="between 1 and 32000",
+                 '{"id":1,"state":"x"}', stub=[ok()], code=2,
+                 stderr="argument --chunk-tokens: '32001' is not an integer from 1 to 32000",
                  requests=lambda r: r == []),
         ],
         "backend-select": [
@@ -900,6 +914,14 @@ def journeys(stub_url, version):
             Step("--limit above 20 rejected before any request", ["--send", "--limit", "21"],
                  script="scripts/demo_sessions.py", env={"JEV_BASE_URL": base}, stub=[ok(DEMO_RESPONSE)], code=2,
                  stderr="--limit must be between 1 and 20", requests=lambda r: r == []),
+            Step("cap drops a placeholder it would split", ["--limit", "1"], script="scripts/demo_sessions.py",
+                 before=write_cut_session,
+                 stdout=lambda o: json.loads(o)["session_ids"] == ["cut-session"] and json.loads(o)["redaction"]["counts"] == {},
+                 files=lambda b: json.loads(sample(b))["state"]["messages"][0]["text"] == DEMO_CUT_HEAD),
+            Step("send counts nothing in a sample the cap cut", ["--send"], script="scripts/demo_sessions.py",
+                 env={"JEV_BASE_URL": base}, stub=[ok(DEMO_RESPONSE)],
+                 stdout=lambda o: json.loads(o)["redaction"]["counts"] == {},
+                 requests=lambda r: len(r) == 1 and clean(json.dumps(r[0]["body"]))),
         ],
         "dry-run": [
             Step("free default: zero cost, per-line rows, Unicode, no key needed",
