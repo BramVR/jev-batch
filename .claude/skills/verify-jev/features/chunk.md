@@ -16,7 +16,7 @@
 - `chunk-dry-run` `--dry-run --chunk-tokens` prices every chunk request and sends nothing. `ask`, `summarize`, and `eval` do not declare `--chunk-tokens` (exit 2).
 - `chunk-gate` `classify` gate flags read the aggregated answer: two chunks at confidence 0.75 for different labels average to 0.5, so `--min-confidence 0.6` prints the record, then exits 10, where either chunk alone would pass.
 - `chunk-failure` any failed chunk, including an unparseable response (`chunk i/n: System One returned invalid JSON`), exits 1 naming `chunk i/n`, prints no aggregate, and sends no later chunk. The journey fails the last chunk, so "no later chunk" is proven by `tests/test_chunking.py` and formal `chunk-failure-closed`.
-- `chunk-guards` non-Choice questions, object or array state, assets, and budgets outside 1..32000 or too small for the question overhead exit 1 before any request.
+- `chunk-guards` non-Choice questions, object or array state, assets, and budgets too small for the question overhead exit 1 before any request. A budget outside 1..32000 exits 2 from argparse.
 
 ## How to get to it (user POV)
 

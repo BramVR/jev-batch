@@ -28,6 +28,13 @@ RULE_BY_LABEL = {re.search(r"\[REDACTED:(\w+)\]", placeholder).group(1): name fo
 PLACEHOLDER = re.compile(r"\[REDACTED:(%s)\]" % "|".join(RULE_BY_LABEL))
 
 
+def cap(text):
+    """The first 4000 characters, cut before a placeholder the cap would split. A kept `[REDACTE` would read as
+    raw text, and the --send pass would redact and count it again."""
+    split = next((m.start() for m in PLACEHOLDER.finditer(text) if m.start() < 4000 < m.end()), 4000)
+    return text[:split]
+
+
 def redact(value, counts):
     if isinstance(value, str):
         for name, pattern, placeholder in REDACTION_RULES:
@@ -70,7 +77,7 @@ def prepare_sample(limit, counts=None):
                     text = "\n".join(c.get("text", "") for c in payload.get("content", []) if c.get("type") in {"input_text", "output_text"})
                     if counts is not None:
                         text = redact(text, Counter())
-                    text = text[:4000]
+                    text = cap(text)
                     hits = Counter(RULE_BY_LABEL[label] for label in PLACEHOLDER.findall(text)) if counts is not None else Counter()
                     if text:
                         messages.append(({"role": payload["role"], "text": text}, hits))

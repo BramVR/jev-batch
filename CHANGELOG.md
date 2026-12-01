@@ -2,6 +2,10 @@
 
 ## 0.1.0
 
+- Exit 2 as a usage error, before anything is read or sent, for a `--timeout` that is not a positive finite number and for `--retries`, `--concurrency`, or `--chunk-tokens` out of range; these exited 1, though `--help` listed them under exit 2.
+
+- Stop the demo's 4,000-character cap from splitting a redaction placeholder: the message now ends before it, so a fragment such as `[REDACTE` never reaches the sample and `--send` no longer counts it again as `assignment: 1`.
+
 - Pin each command's flags literally in `tests/test_cli.py`, so a flag added to the wrong command, such as a gate flag on `batch`, fails the test; formal `gate-usage` now sends valid gate values to `batch` and has a mutant for that break; README now lists `ask` among the commands that take `--dry-run` and `--cache`.
 
 - Bring the verify-jev feature map and journeys in line with #39 to #43: steps for every gate flag and exit code on `classify` and `ask`, gate flags refused by `batch`, `ask --cache` sharing entries with `classify`, gates on cache hits and chunk aggregates, the exit-code help table, and the demo send under an ASCII locale; corrected can-fail claims and timings that no longer held.

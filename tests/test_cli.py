@@ -3,6 +3,7 @@ import contextlib
 from decimal import Decimal
 import io
 from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
+import itertools
 import threading
 import json
 import os
@@ -267,27 +268,33 @@ class CliTests(unittest.TestCase):
                                  [{"id": i, "answers": {}, "n": i} for i in range(12)])
                 self.assertEqual(peak[0], concurrency)
 
-    def test_invalid_retry_and_concurrency_options_fail_before_sending(self):
-        for extra, message in ((["--concurrency", "0"], "concurrency must be between 1 and 32"),
-                               (["--concurrency", "33"], "concurrency must be between 1 and 32"),
-                               (["--retries", "-1"], "retries must be between 0 and 10"),
-                               (["--retries", "11"], "retries must be between 0 and 10")):
-            code, out, err, sent = self.run_cli('{"id":1,"state":"ok"}', extra=extra)
-            self.assertEqual((code, out, sent), (1, "", []))
-            self.assertIn(message, err)
-        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as exit_:
-            jev.main(["batch", "--questions", "q.json", "--concurrency", "two"])
-        self.assertEqual(exit_.exception.code, 2)
-        code, out, err, sent = self.run_cli('{"id":1,"state":"ok"}\n', extra=["--dry-run", "--concurrency", "2", "--retries", "0"])
-        self.assertEqual((code, err, sent), (0, "", []))
-        self.assertTrue(json.loads(out)["dry_run"])
+    def test_out_of_range_flag_values_are_usage_errors(self):
+        bad = {"--timeout": ["0", "-1", "nan", "inf", "-inf", "x"],
+               "--retries": ["-1", str(jev.MAX_RETRIES + 1), "1.5"],
+               "--concurrency": ["0", str(jev.MAX_CONCURRENCY + 1), "two"],
+               "--chunk-tokens": ["0", str(jev.QUESTION_TOKEN_LIMIT + 1)]}
+        commands = {("classify",): ["--questions", "q.json"], ("batch",): ["--questions", "q.json"],
+                    **{("ask", kind): ["Q?", *flags] for kind, (flags, _) in self.ASK.items()}}
+        for path, args in commands.items():
+            for flag in bad.keys() & EXPECTED_FLAGS[path]:
+                for value, dry_run in itertools.product(bad[flag], ([], ["--dry-run"])):
+                    with self.subTest(command=path, flag=flag, value=value, dry_run=dry_run):
+                        code, err = self.usage_error([*path, *args, f"{flag}={value}", *dry_run])
+                        self.assertEqual(code, 2)
+                        self.assertIn(f"argument {flag}: ", err)
+        edges = [["--retries", "0"], ["--retries", str(jev.MAX_RETRIES)], ["--concurrency", "1"],
+                 ["--concurrency", str(jev.MAX_CONCURRENCY)], ["--chunk-tokens", str(jev.QUESTION_TOKEN_LIMIT)],
+                 ["--timeout", "0.001"]]
+        for extra in edges:
+            code, out, err, sent = self.run_cli('{"id":1,"state":"ok"}\n', extra=["--dry-run", *extra])
+            self.assertEqual((code, err, sent), (0, "", []), extra)
+            self.assertTrue(json.loads(out)["dry_run"])
 
-    def test_invalid_json_state_and_timeout(self):
+    def test_invalid_json_state(self):
         for raw in ('secret malformed', '{"id":1,"state":null}', '{"id":1,"state":[NaN]}', '{"id":1,"state":[1e400]}'):
             code, out, err, sent = self.run_cli(raw)
             self.assertEqual((code, out, sent), (1, "", []))
             self.assertNotIn("secret", err)
-        self.assertEqual(self.run_cli('{}', extra=['--timeout', 'nan'])[0], 1)
 
     def test_response_collision_and_nonobject(self):
         for response in ([], {"answers": {}, "id": "collision"}):
@@ -1050,7 +1057,6 @@ class CliTests(unittest.TestCase):
 
     def test_ask_rejects_bad_settings_without_reading_stdin(self):
         cases = [("choice", ["--expect", "c"], "--expect 'c' is not a criteria key"),
-                 ("noul", ["--timeout", "0"], "timeout must be positive"),
                  ("noul", ["--base-url", "ftp://x"], "base URL must be an HTTP(S) URL")]
         for kind, extra, message in cases:
             with self.subTest(extra=extra), patch("sys.stdin") as stdin, patch("jev.api_key") as key, \
